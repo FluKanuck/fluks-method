@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fluks Method: a one-person engineering operating system</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='9' fill='%23e8492a'/></svg>">
+<meta name="description" content="The working method one solo developer evolved across three real projects, then wrote down so it could be read, taught, and re-applied. A core loop, three layers, and a set of custom Claude Code skills that ship as portable dotfiles.">
+
+<meta property="og:title" content="Fluks Method">
+<meta property="og:description" content="A core loop, three layers, and a kit of custom skills. The way one solo developer works with an AI coding agent, codified.">
+<meta property="og:type" content="website">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Archivo:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+  /* ============================================================
+     THE FLUKS METHOD — single-file landing
+     Register: brand. Lane: warm technical field manual.
+     Color strategy: Committed — signal vermilion carries it.
+     ============================================================ */
+
+  :root {
+    /* warm sepia-ink neutrals, tinted toward the signal hue (~38) */
+    --ink:        oklch(0.155 0.012 40);
+    --ink-2:      oklch(0.195 0.014 38);
+    --ink-3:      oklch(0.235 0.016 36);
+    --line:       oklch(0.33 0.018 40);
+    --line-soft:  oklch(0.255 0.013 40);
+
+    --bone:       oklch(0.935 0.012 78);
+    --bone-dim:   oklch(0.745 0.016 60);
+    --bone-faint: oklch(0.625 0.017 52);
+
+    /* signal vermilion — the one carrying color */
+    --signal:        oklch(0.645 0.205 31);
+    --signal-bright: oklch(0.725 0.185 35);
+    --signal-deep:   oklch(0.515 0.165 30);
+    --signal-veil:   oklch(0.645 0.205 31 / 0.14);
+    --signal-line:   oklch(0.645 0.205 31 / 0.40);
+
+    --font-display: "Bricolage Grotesque", "Archivo", system-ui, sans-serif;
+    --font-body:    "Archivo", system-ui, -apple-system, sans-serif;
+    --font-mono:    "Spline Sans Mono", ui-monospace, "SF Mono", monospace;
+
+    --measure: 66ch;
+
+    --s-1: 4px;  --s-2: 8px;  --s-3: 12px; --s-4: 16px;
+    --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px; --s-9: 96px;
+
+    --edge: clamp(20px, 5vw, 88px);
+    --maxw: 1180px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; overflow-x: clip; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+  body {
+    margin: 0;
+    background: var(--ink);
+    color: var(--bone);
+    font-family: var(--font-body);
+    font-weight: 400;
+    line-height: 1.65;
+    letter-spacing: 0.01em;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    font-kerning: normal;
+    overflow-x: clip;
+  }
+
+  /* subtle paper grain + corner glow so the warm-dark reads as a printed
+     surface lit from one side, not a flat terminal */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(900px 600px at 88% -8%, var(--signal-veil), transparent 60%),
+      radial-gradient(700px 500px at -6% 18%, oklch(0.30 0.03 38 / 0.18), transparent 62%);
+  }
+
+  ::selection { background: var(--signal); color: oklch(0.16 0.01 40); }
+
+  a { color: inherit; text-decoration: none; }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    line-height: 1.04;
+    letter-spacing: -0.02em;
+    margin: 0;
+    text-wrap: balance;
+    font-optical-sizing: auto;
+  }
+
+  p { margin: 0; }
+
+  .wrap { max-width: var(--maxw); margin-inline: auto; padding-inline: var(--edge); }
+  .relayer { position: relative; z-index: 1; }
+
+  /* ---- kicker / eyebrow ---- */
+  .kicker {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--signal-bright);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-3);
+  }
+  .kicker::before {
+    content: "";
+    width: 26px; height: 1px;
+    background: var(--signal-line);
+  }
+
+  /* ---- command token ---- */
+  .cmd {
+    font-family: var(--font-mono);
+    font-weight: 500;
+    font-size: 0.86em;
+    color: var(--signal-bright);
+    background: var(--signal-veil);
+    border: 1px solid var(--signal-line);
+    border-radius: 5px;
+    padding: 0.08em 0.42em;
+    white-space: nowrap;
+    letter-spacing: 0;
+  }
+  a.cmd-link { cursor: pointer; transition: background 0.2s, border-color 0.2s, color 0.2s; }
+  a.cmd-link:hover, a.cmd-link:focus-visible {
+    background: var(--signal); color: oklch(0.15 0.01 40); border-color: var(--signal);
+  }
+  ul.idx .nm a::after {
+    content: "\2197"; margin-left: 0.4ch; font-size: 0.82em; opacity: 0.5;
+  }
+  ul.idx .nm a.agent-link {
+    font-family: var(--font-mono); font-weight: 500; font-size: 0.92rem;
+    color: var(--signal-bright); align-self: flex-start; transition: color 0.2s;
+  }
+  ul.idx .nm a.agent-link:hover, ul.idx .nm a.agent-link:focus-visible {
+    color: var(--bone); text-decoration: underline; text-underline-offset: 3px;
+  }
+
+  /* ============================================================
+     HEADER
+     ============================================================ */
+  header.site {
+    position: sticky; top: 0; z-index: 50;
+    backdrop-filter: blur(12px);
+    background: oklch(0.155 0.012 40 / 0.72);
+    border-bottom: 1px solid transparent;
+    transition: border-color 0.4s, background 0.4s;
+  }
+  header.site.stuck {
+    border-bottom-color: var(--line-soft);
+    background: oklch(0.155 0.012 40 / 0.88);
+  }
+  .site-inner {
+    max-width: var(--maxw); margin-inline: auto;
+    padding: var(--s-4) var(--edge);
+    display: flex; align-items: center; justify-content: space-between;
+    gap: var(--s-5);
+  }
+  .mark {
+    font-family: var(--font-display);
+    font-weight: 700; font-size: 1.05rem;
+    letter-spacing: -0.02em;
+    display: inline-flex; align-items: baseline; gap: 0.5ch;
+  }
+  .mark b { color: var(--signal); font-weight: 700; }
+  .mark span { color: var(--bone); }
+  .mark i {
+    font-style: normal;
+    font-family: var(--font-mono);
+    font-size: 0.62rem; letter-spacing: 0.1em;
+    color: var(--bone-faint);
+    transform: translateY(-0.5px);
+  }
+  nav.top { display: flex; align-items: center; gap: clamp(var(--s-4), 2.4vw, var(--s-7)); }
+  nav.top a.lnk {
+    font-size: 0.82rem; color: var(--bone-dim);
+    letter-spacing: 0.02em;
+    transition: color 0.25s;
+  }
+  nav.top a.lnk:hover, nav.top a.lnk:focus-visible { color: var(--bone); }
+  .repo-btn {
+    font-family: var(--font-mono);
+    font-size: 0.78rem; font-weight: 500;
+    color: var(--bone);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 0.5em 0.95em;
+    display: inline-flex; align-items: center; gap: 0.55ch;
+    transition: border-color 0.25s, color 0.25s, background 0.25s, transform 0.25s;
+  }
+  .repo-btn svg { width: 15px; height: 15px; }
+  .repo-btn:hover, .repo-btn:focus-visible {
+    border-color: var(--signal-line);
+    color: var(--signal-bright);
+    background: var(--signal-veil);
+  }
+  @media (max-width: 720px) { nav.top .lnk { display: none; } }
+
+  /* skip link */
+  .skip {
+    position: fixed; left: var(--edge); top: -64px;
+    background: var(--signal); color: oklch(0.16 0.01 40);
+    padding: 0.6em 1em; border-radius: 6px; z-index: 99;
+    font-family: var(--font-mono); font-size: 0.8rem;
+    transition: top 0.2s ease;
+  }
+  .skip:focus { top: 10px; }
+
+  /* ============================================================
+     HERO
+     ============================================================ */
+  .hero { padding-block: clamp(var(--s-8), 12vh, 160px) var(--s-9); }
+  .hero .kicker { margin-bottom: var(--s-5); }
+  .hero h1 {
+    font-size: clamp(3.1rem, 11.5vw, 8.4rem);
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 0.92;
+  }
+  .hero h1 em {
+    font-style: normal;
+    color: var(--signal);
+  }
+  .lede {
+    margin-top: var(--s-6);
+    max-width: 60ch;
+    font-size: clamp(1.06rem, 2.1vw, 1.4rem);
+    line-height: 1.55;
+    color: var(--bone-dim);
+    font-weight: 400;
+  }
+  .lede strong { color: var(--bone); font-weight: 600; }
+
+  .provenance {
+    margin-top: var(--s-8);
+    border-top: 1px solid var(--line-soft);
+    padding-top: var(--s-5);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--s-3) var(--s-6);
+  }
+  .provenance .lbl {
+    grid-column: 1 / -1;
+    font-family: var(--font-mono);
+    font-size: 0.68rem; letter-spacing: 0.18em; text-transform: uppercase;
+    color: var(--bone-faint);
+    margin-bottom: var(--s-1);
+  }
+  .proj b {
+    font-family: var(--font-display);
+    font-weight: 700; font-size: 1.04rem;
+    color: var(--bone);
+    display: block;
+    letter-spacing: -0.01em;
+  }
+  .proj span { font-size: 0.82rem; color: var(--bone-faint); }
+  @media (max-width: 680px) {
+    .provenance { grid-template-columns: 1fr; gap: var(--s-4); }
+  }
+
+  /* ============================================================
+     SECTION SCAFFOLD
+     ============================================================ */
+  section.band { padding: clamp(var(--s-8), 11vh, 132px) 0; position: relative; }
+  .band + .band { border-top: 1px solid var(--line-soft); }
+
+  .sec-head { display: flex; align-items: baseline; gap: var(--s-4); margin-bottom: var(--s-7); flex-wrap: wrap; }
+  .sec-no {
+    font-family: var(--font-mono);
+    font-size: 0.8rem; font-weight: 500;
+    color: var(--signal);
+    letter-spacing: 0.1em;
+  }
+  .sec-head h2 {
+    font-size: clamp(2rem, 5vw, 3.4rem);
+    letter-spacing: -0.03em;
+  }
+  .sec-intro {
+    max-width: var(--measure);
+    color: var(--bone-dim);
+    font-size: clamp(1rem, 1.5vw, 1.12rem);
+    margin-top: calc(-1 * var(--s-4));
+    margin-bottom: var(--s-7);
+  }
+  .sec-intro strong { color: var(--bone); font-weight: 600; }
+
+  /* ============================================================
+     LOOP — circular SVG (desktop) + ordered list (truth/mobile)
+     ============================================================ */
+  .loop-grid {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: clamp(var(--s-6), 5vw, var(--s-9));
+    align-items: center;
+  }
+  @media (max-width: 920px) { .loop-grid { grid-template-columns: 1fr; } }
+
+  .loop-figure { display: block; }
+  @media (max-width: 920px) { .loop-figure { display: none; } }
+  .loop-figure svg { width: 100%; height: auto; overflow: visible; }
+
+  .ring-track { fill: none; stroke: var(--line); stroke-width: 1.5; }
+  .ring-run {
+    fill: none; stroke: var(--signal); stroke-width: 2.5;
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 6px var(--signal-line));
+  }
+  .ring-run.spin { animation: ringspin 7s linear infinite; }
+  @keyframes ringspin { to { stroke-dashoffset: -1037; } }
+
+  .node-disc { fill: var(--ink-2); stroke: var(--line); stroke-width: 1.5; }
+  .node-num {
+    font-family: var(--font-mono); font-weight: 600; font-size: 22px;
+    fill: var(--signal-bright); text-anchor: middle; dominant-baseline: central;
+  }
+  .node-name {
+    font-family: var(--font-display); font-weight: 700; font-size: 21px;
+    fill: var(--bone); letter-spacing: -0.01em;
+  }
+  .gate-pill { fill: var(--signal-veil); stroke: var(--signal-line); stroke-width: 1; }
+  .gate-cmd { font-family: var(--font-mono); font-weight: 500; font-size: 14px; fill: var(--signal-bright); text-anchor: middle; dominant-baseline: central; }
+  .gate-sub { font-family: var(--font-body); font-size: 12.5px; fill: var(--bone-faint); }
+  .hub-k { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.18em; fill: var(--bone-faint); text-anchor: middle; }
+  .hub-cmd { font-family: var(--font-mono); font-size: 13px; fill: var(--bone-dim); text-anchor: middle; }
+  .hub-cmd tspan { fill: var(--signal-bright); }
+
+  /* ordered list — authoritative, visible on mobile, sr-friendly on desktop */
+  ol.loop-steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+  ol.loop-steps li {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--s-4) var(--s-4);
+    padding: var(--s-4) 0;
+    border-bottom: 1px solid var(--line-soft);
+    position: relative;
+  }
+  ol.loop-steps li:last-child { border-bottom: 0; }
+  ol.loop-steps .sn {
+    counter-increment: step;
+    font-family: var(--font-mono); font-weight: 600; font-size: 0.92rem;
+    color: var(--signal);
+    width: 2.4ch; padding-top: 0.18em;
+  }
+  ol.loop-steps .sn::before { content: counter(step, decimal-leading-zero); }
+  ol.loop-steps h3 { font-size: 1.18rem; letter-spacing: -0.01em; margin-bottom: 0.25em; }
+  ol.loop-steps p { color: var(--bone-dim); font-size: 0.95rem; line-height: 1.55; }
+  .gate-note {
+    margin-top: var(--s-3);
+    font-size: 0.86rem; color: var(--bone-faint);
+    line-height: 1.55;
+    padding-left: var(--s-4);
+    border-left: 1px solid var(--signal-line);
+  }
+  .gate-note b { color: var(--bone-dim); font-weight: 600; }
+  .loop-foot {
+    margin-top: var(--s-6);
+    font-size: 0.92rem; color: var(--bone-dim);
+    border-left: 0; padding-top: var(--s-5);
+    border-top: 1px solid var(--line-soft);
+  }
+  .loop-foot .ror { color: var(--bone); font-weight: 600; }
+
+  /* ============================================================
+     LAYERS — stacked strata
+     ============================================================ */
+  .strata { display: grid; gap: var(--s-4); margin-top: var(--s-5); }
+  .stratum {
+    position: relative;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: clamp(var(--s-5), 3vw, var(--s-6));
+    background:
+      linear-gradient(180deg, oklch(0.205 0.015 38) 0%, oklch(0.178 0.013 40) 100%);
+    display: grid;
+    grid-template-columns: minmax(180px, 0.7fr) 1.3fr;
+    gap: var(--s-5) clamp(var(--s-5), 4vw, var(--s-8));
+    transition: border-color 0.3s, transform 0.3s;
+  }
+  .stratum:hover { border-color: var(--signal-line); }
+  .stratum[data-depth="1"] { margin-inline-end: clamp(0px, 6vw, 88px); }
+  .stratum[data-depth="2"] { margin-inline: clamp(0px, 3vw, 44px); }
+  .stratum[data-depth="3"] { margin-inline-start: clamp(0px, 6vw, 88px); }
+  @media (max-width: 760px) {
+    .stratum { grid-template-columns: 1fr; gap: var(--s-4); }
+    .stratum[data-depth] { margin-inline: 0; }
+  }
+  .stratum .tag {
+    font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.16em;
+    text-transform: uppercase; color: var(--signal); margin-bottom: var(--s-3);
+  }
+  .stratum h3 { font-size: clamp(1.5rem, 3vw, 2rem); margin-bottom: var(--s-3); }
+  .stratum .where {
+    font-family: var(--font-mono); font-size: 0.78rem; color: var(--bone-faint);
+    word-break: break-word;
+  }
+  .stratum p { color: var(--bone-dim); font-size: 0.96rem; }
+  .stratum p + p { margin-top: var(--s-3); }
+  .stratum .deploy {
+    display: inline-block; margin-top: var(--s-4);
+    font-size: 0.8rem; color: var(--bone-faint);
+    border: 1px solid var(--line-soft); border-radius: 100px;
+    padding: 0.3em 0.8em;
+  }
+  .strata-foot {
+    margin-top: var(--s-6); font-size: 1rem; color: var(--bone-dim);
+    max-width: var(--measure);
+  }
+  .strata-foot strong { color: var(--bone); font-weight: 600; }
+
+  /* ============================================================
+     CATALOGUE — manual-style index
+     ============================================================ */
+  .cat-group { margin-top: var(--s-7); }
+  .cat-group:first-of-type { margin-top: var(--s-5); }
+  .cat-head {
+    display: flex; align-items: baseline; gap: var(--s-3); flex-wrap: wrap;
+    padding-bottom: var(--s-3);
+    border-bottom: 1px solid var(--line);
+    margin-bottom: var(--s-2);
+  }
+  .cat-head h3 { font-size: 1.32rem; letter-spacing: -0.01em; }
+  .cat-head .cnt {
+    font-family: var(--font-mono); font-size: 0.72rem; color: var(--bone-faint);
+    letter-spacing: 0.08em;
+  }
+  .cat-head .scope {
+    margin-left: auto; font-size: 0.82rem; color: var(--bone-faint);
+  }
+  ul.idx { list-style: none; margin: 0; padding: 0; }
+  ul.idx li {
+    display: grid;
+    grid-template-columns: minmax(150px, 200px) 1fr;
+    gap: var(--s-2) var(--s-5);
+    padding: var(--s-4) 0;
+    border-bottom: 1px solid var(--line-soft);
+    align-items: baseline;
+  }
+  ul.idx li:last-child { border-bottom: 0; }
+  ul.idx .nm { display: flex; flex-direction: column; gap: 0.4em; }
+  ul.idx .nm .cmd { align-self: flex-start; }
+  ul.idx .nm .when {
+    font-size: 0.74rem; color: var(--bone-faint); letter-spacing: 0.01em;
+    line-height: 1.4;
+  }
+  ul.idx .desc { color: var(--bone-dim); font-size: 0.95rem; line-height: 1.55; }
+  ul.idx .desc b { color: var(--bone); font-weight: 600; }
+  @media (max-width: 620px) {
+    ul.idx li { grid-template-columns: 1fr; gap: var(--s-3); }
+  }
+
+  .agent-flag {
+    font-family: var(--font-mono); font-size: 0.64rem; letter-spacing: 0.1em;
+    text-transform: uppercase; color: var(--signal);
+    border: 1px solid var(--signal-line); border-radius: 4px;
+    padding: 0.15em 0.5em; align-self: flex-start;
+  }
+
+  /* principles + mcp strip */
+  .principles {
+    margin-top: var(--s-8);
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--s-5);
+    border-top: 1px solid var(--line);
+    padding-top: var(--s-7);
+  }
+  .principles .p .n {
+    font-family: var(--font-mono); font-size: 0.72rem; color: var(--signal);
+    letter-spacing: 0.1em;
+  }
+  .principles .p h4 { font-family: var(--font-display); font-size: 1.12rem; margin: var(--s-2) 0; }
+  .principles .p p { font-size: 0.9rem; color: var(--bone-dim); }
+
+  /* ============================================================
+     SETUP
+     ============================================================ */
+  .setup-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: clamp(var(--s-6), 5vw, var(--s-8));
+    align-items: start;
+  }
+  @media (max-width: 860px) { .setup-grid { grid-template-columns: 1fr; } }
+
+  .term {
+    background: oklch(0.128 0.011 40);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    font-family: var(--font-mono);
+    box-shadow: 0 28px 60px -40px oklch(0 0 0 / 0.9);
+  }
+  .term .bar {
+    display: flex; align-items: center; gap: 0.6ch;
+    padding: var(--s-3) var(--s-4);
+    border-bottom: 1px solid var(--line-soft);
+    background: oklch(0.165 0.012 40);
+  }
+  .term .bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); display: inline-block; }
+  .term .bar i:first-child { background: var(--signal-deep); }
+  .term .bar .ttl { margin-left: 0.8ch; font-size: 0.72rem; color: var(--bone-faint); letter-spacing: 0.04em; }
+  .term pre {
+    margin: 0; padding: var(--s-5) var(--s-4);
+    font-size: clamp(0.74rem, 1.7vw, 0.86rem); line-height: 1.85;
+    overflow-x: auto; color: var(--bone-dim);
+  }
+  .term pre .c { color: var(--bone-faint); }
+  .term pre .p { color: var(--signal); }
+  .term pre .k { color: var(--bone); }
+  .term pre b { color: var(--signal-bright); font-weight: 500; }
+
+  .steps-flow { list-style: none; margin: 0 0 var(--s-6); padding: 0; counter-reset: f; }
+  .steps-flow li {
+    display: grid; grid-template-columns: auto 1fr; gap: var(--s-4);
+    padding: var(--s-3) 0;
+  }
+  .steps-flow .fn {
+    counter-increment: f;
+    font-family: var(--font-mono); color: var(--signal); font-weight: 600;
+    font-size: 0.85rem; padding-top: 0.2em;
+  }
+  .steps-flow .fn::before { content: counter(f); }
+  .steps-flow p { color: var(--bone-dim); font-size: 0.96rem; }
+  .steps-flow p b { color: var(--bone); font-weight: 600; }
+  .setup-lede { color: var(--bone-dim); margin-bottom: var(--s-6); max-width: 54ch; }
+
+  .ledger { margin-top: var(--s-8); }
+  .ledger-cols {
+    display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-6);
+    margin-top: var(--s-5);
+  }
+  @media (max-width: 680px) { .ledger-cols { grid-template-columns: 1fr; } }
+  .ledger-col h4 {
+    font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.14em;
+    text-transform: uppercase; margin-bottom: var(--s-4);
+    padding-bottom: var(--s-3); border-bottom: 1px solid var(--line);
+  }
+  .ledger-col.keep h4 { color: var(--signal-bright); }
+  .ledger-col.drop h4 { color: var(--bone-faint); }
+  .ledger-col ul { list-style: none; margin: 0; padding: 0; }
+  .ledger-col li {
+    font-size: 0.9rem; color: var(--bone-dim);
+    padding: var(--s-2) 0 var(--s-2) var(--s-5);
+    position: relative; line-height: 1.5;
+  }
+  .ledger-col li::before {
+    position: absolute; left: 0; top: var(--s-2);
+    font-family: var(--font-mono); font-size: 0.8rem;
+  }
+  .ledger-col.keep li::before { content: "+"; color: var(--signal); }
+  .ledger-col.drop li::before { content: "\2212"; color: var(--bone-faint); }
+  .ledger-col li span { color: var(--bone-faint); }
+
+  /* ============================================================
+     CLOSING / FOOTER
+     ============================================================ */
+  .closer { padding-block: clamp(var(--s-9), 16vh, 200px) var(--s-8); text-align: left; }
+  .closer .big {
+    font-size: clamp(2.2rem, 7vw, 5rem);
+    letter-spacing: -0.035em; line-height: 0.98;
+    max-width: 18ch;
+  }
+  .closer .big em { font-style: normal; color: var(--signal); }
+  .closer p {
+    margin-top: var(--s-6); max-width: 56ch;
+    color: var(--bone-dim); font-size: clamp(1.02rem, 1.8vw, 1.22rem);
+  }
+  .closer .cta-row { margin-top: var(--s-7); display: flex; flex-wrap: wrap; gap: var(--s-4); align-items: center; }
+  .cta {
+    font-family: var(--font-mono); font-size: 0.9rem; font-weight: 500;
+    padding: 0.85em 1.4em; border-radius: 9px;
+    display: inline-flex; align-items: center; gap: 0.7ch;
+    transition: transform 0.3s cubic-bezier(0.2,0.7,0.2,1), background 0.3s, border-color 0.3s, color 0.3s;
+  }
+  .cta.solid { background: var(--signal); color: oklch(0.15 0.01 40); border: 1px solid var(--signal); }
+  .cta.solid:hover, .cta.solid:focus-visible { background: var(--signal-bright); transform: translateY(-2px); }
+  .cta.solid svg { width: 16px; height: 16px; }
+  .cta.ghost { color: var(--bone-dim); border: 1px solid var(--line); }
+  .cta.ghost:hover, .cta.ghost:focus-visible { color: var(--bone); border-color: var(--signal-line); }
+
+  footer.site {
+    border-top: 1px solid var(--line-soft);
+    padding: var(--s-7) 0 var(--s-8);
+  }
+  .foot-inner {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    gap: var(--s-5); flex-wrap: wrap;
+  }
+  .foot-inner .by { font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; }
+  .foot-inner .by span { color: var(--signal); }
+  .foot-inner .meta { font-size: 0.82rem; color: var(--bone-faint); line-height: 1.7; }
+  .foot-inner .meta .cmd { font-size: 0.78rem; }
+  .foot-inner a.fl { color: var(--bone-dim); border-bottom: 1px solid var(--line); transition: color 0.25s, border-color 0.25s; }
+  .foot-inner a.fl:hover { color: var(--signal-bright); border-color: var(--signal-line); }
+
+  /* ============================================================
+     REVEAL MOTION
+     ============================================================ */
+  :root { --ok: oklch(0.74 0.12 150); }
+
+  /* reading progress */
+  .progress { position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 60; pointer-events: none; }
+  .progress > i { display: block; height: 100%; background: var(--signal); transform: scaleX(0); transform-origin: 0 50%; }
+
+  /* active nav */
+  nav.top a.lnk.active { color: var(--signal-bright); }
+
+  /* copy button on the terminal */
+  .copy-btn {
+    margin-left: auto; font-family: var(--font-mono); font-size: 0.68rem; cursor: pointer;
+    color: var(--bone-dim); background: transparent; border: 1px solid var(--line-soft);
+    border-radius: 6px; padding: 0.3em 0.7em; transition: color 0.2s, border-color 0.2s, background 0.2s;
+  }
+  .copy-btn:hover, .copy-btn:focus-visible { color: var(--signal-bright); border-color: var(--signal-line); background: var(--signal-veil); }
+  .copy-btn.done { color: var(--ok); border-color: var(--ok); }
+
+  /* back to top */
+  .to-top {
+    position: fixed; right: clamp(16px, 3vw, 32px); bottom: clamp(16px, 3vw, 32px); z-index: 55;
+    width: 46px; height: 46px; border-radius: 50%; cursor: pointer;
+    background: oklch(0.195 0.014 38 / 0.92); color: var(--bone); border: 1px solid var(--line);
+    backdrop-filter: blur(8px); font-size: 1.15rem; line-height: 1;
+    display: grid; place-items: center; opacity: 0; transform: translateY(12px); pointer-events: none;
+    transition: opacity 0.3s, transform 0.3s, border-color 0.25s, color 0.25s, background 0.25s;
+  }
+  .to-top.show { opacity: 1; transform: none; pointer-events: auto; }
+  .to-top:hover, .to-top:focus-visible { border-color: var(--signal-line); color: var(--signal-bright); background: var(--signal-veil); }
+  @media (prefers-reduced-motion: reduce) { .to-top { transition: none; } }
+
+  .rise { opacity: 0; transform: translateY(22px); transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.16,1,0.3,1); }
+  .rise.in { opacity: 1; transform: none; }
+  .rise.d1 { transition-delay: 0.06s; }
+  .rise.d2 { transition-delay: 0.12s; }
+  .rise.d3 { transition-delay: 0.18s; }
+  .rise.d4 { transition-delay: 0.24s; }
+
+  :where(a, button):focus-visible {
+    outline: 2px solid var(--signal-bright);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rise { opacity: 1; transform: none; transition: none; }
+    .ring-run.spin { animation: none; }
+    .cta, .repo-btn, .stratum { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="progress" aria-hidden="true"><i></i></div>
+<a class="skip" href="#loop">Skip to the method</a>
+
+<header class="site" id="top">
+  <div class="site-inner">
+    <a class="mark" href="#top" aria-label="Fluks Method, home">
+      <b>&#9679;</b><span>Fluks Method</span><i>v.method</i>
+    </a>
+    <nav class="top" aria-label="Sections">
+      <a class="lnk" href="#loop">The loop</a>
+      <a class="lnk" href="#layers">Three layers</a>
+      <a class="lnk" href="#catalogue">The commands</a>
+      <a class="lnk" href="#setup">The setup</a>
+      <a class="repo-btn" href="https://github.com/FluKanuck/dotfiles-claude" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        Repo
+      </a>
+    </nav>
+  </div>
+</header>
+
+<main class="relayer">
+
+  <!-- ================= HERO ================= -->
+  <section class="hero wrap">
+    <p class="kicker rise">Let me show you my setup</p>
+    <h1 class="rise d1">
+      Fluks<br><em>Method</em>
+    </h1>
+    <p class="lede rise d2">
+      Okay, so this is the thing I can&rsquo;t shut up about. I build software with an
+      AI coding assistant sitting right next to me, and over three real projects I
+      worked out a way of doing it that <strong>finally just clicks</strong>. I wrote
+      the whole thing down so I could share it. Never touched any of this stuff
+      before? Perfect. That&rsquo;s exactly who I made this for.
+    </p>
+
+    <div class="provenance rise d3">
+      <p class="lbl">The three projects where I figured it all out</p>
+      <div class="proj"><b>Hunter Hunted</b><span>a game I&rsquo;m making in Godot</span></div>
+      <div class="proj"><b>QuadOps2</b><span>a desktop app (Tauri, Rust, Postgres)</span></div>
+      <div class="proj"><b>Quadra Tech</b><span>a web app (React, Supabase)</span></div>
+    </div>
+  </section>
+
+  <!-- ================= LOOP ================= -->
+  <section class="band" id="loop">
+    <div class="wrap">
+      <div class="sec-head rise">
+        <span class="sec-no">01</span>
+        <h2>The core loop</h2>
+      </div>
+      <p class="sec-intro rise d1">
+        This is the heart of it. Whenever I build something that isn&rsquo;t totally
+        trivial, I run it through these same five steps, <strong>every single
+        time</strong>. And those two little checkpoints in the middle? Their whole job
+        is to stop me charging off and building the wrong thing.
+      </p>
+
+      <div class="loop-grid">
+        <!-- decorative ring (desktop) -->
+        <figure class="loop-figure rise d1" aria-hidden="true">
+          <svg viewBox="0 0 620 600" role="presentation">
+            <circle class="ring-track" cx="310" cy="300" r="165"/>
+            <circle class="ring-run spin" cx="310" cy="300" r="165"
+                    stroke-dasharray="58 979" stroke-dashoffset="0"
+                    transform="rotate(-90 310 300)"/>
+
+            <!-- nodes -->
+            <g>
+              <circle class="node-disc" cx="310" cy="135" r="33"/>
+              <text class="node-num" x="310" y="135">1</text>
+              <text class="node-name" x="310" y="83" text-anchor="middle">Brainstorm</text>
+
+              <circle class="node-disc" cx="467" cy="249" r="33"/>
+              <text class="node-num" x="467" y="249">2</text>
+              <text class="node-name" x="505" y="252" text-anchor="start">Plan</text>
+
+              <circle class="node-disc" cx="407" cy="434" r="33"/>
+              <text class="node-num" x="407" y="434">3</text>
+              <text class="node-name" x="407" y="486" text-anchor="middle">Test first</text>
+
+              <circle class="node-disc" cx="213" cy="434" r="33"/>
+              <text class="node-num" x="213" y="434">4</text>
+              <text class="node-name" x="213" y="486" text-anchor="middle">Review</text>
+
+              <circle class="node-disc" cx="153" cy="249" r="33"/>
+              <text class="node-num" x="153" y="249">5</text>
+              <text class="node-name" x="115" y="252" text-anchor="end">Wrap</text>
+            </g>
+
+            <!-- gate pills -->
+            <g>
+              <rect class="gate-pill" x="392" y="150" rx="6" width="62" height="24"/>
+              <text class="gate-cmd" x="423" y="162">/grill</text>
+              <text class="gate-sub" x="423" y="190" text-anchor="middle">pin the terms</text>
+            </g>
+            <g>
+              <rect class="gate-pill" x="436" y="300" rx="6" width="96" height="24"/>
+              <text class="gate-cmd" x="484" y="312">/challenge</text>
+              <text class="gate-sub" x="484" y="340" text-anchor="middle">stress the plan</text>
+            </g>
+
+            <!-- hub -->
+            <text class="hub-k" x="310" y="285">THE LOOP, BOOKENDED</text>
+            <text class="hub-cmd" x="310" y="310">open <tspan>/unwrap</tspan></text>
+            <text class="hub-cmd" x="310" y="330">close <tspan>/wrap</tspan></text>
+          </svg>
+        </figure>
+
+        <!-- authoritative steps -->
+        <ol class="loop-steps rise d2">
+          <li>
+            <span class="sn" aria-hidden="true"></span>
+            <div>
+              <h3>Brainstorm</h3>
+              <p>Before I write a single line, I just talk it out with the AI. What am I actually trying to build here? You would not believe how often this little chat saves me a whole afternoon of wandering off the wrong way.</p>
+              <p class="gate-note"><b>Checkpoint, early:</b> when I&rsquo;m being woolly, I call <span class="cmd">/grill</span> and it interviews me, poking at all the fuzzy bits until I actually know what I mean.</p>
+            </div>
+          </li>
+          <li>
+            <span class="sn" aria-hidden="true"></span>
+            <div>
+              <h3>Plan</h3>
+              <p>Now we write out the steps, like a recipe, before any actual cooking happens. A bit boring? Sure. But future-me is always grateful.</p>
+              <p class="gate-note"><b>Checkpoint, late:</b> then <span class="cmd">/challenge</span> rips the plan apart on purpose, hunting for everything that could go wrong, so I find the holes now instead of at midnight three days later.</p>
+            </div>
+          </li>
+          <li>
+            <span class="sn" aria-hidden="true"></span>
+            <div>
+              <h3>Test first</h3>
+              <p>Here&rsquo;s a trick I genuinely love. I describe what &ldquo;working&rdquo; should look like first, watch it fail, then write just enough code to make it pass. (The pros call it TDD, if you ever hear the term thrown around.)</p>
+            </div>
+          </li>
+          <li>
+            <span class="sn" aria-hidden="true"></span>
+            <div>
+              <h3>Review</h3>
+              <p>Nothing ships without a proper read-through. I get the work reviewed, double-check it really does what I claimed it does, then tidy up the loose ends.</p>
+            </div>
+          </li>
+          <li>
+            <span class="sn" aria-hidden="true"></span>
+            <div>
+              <h3>Wrap</h3>
+              <p>At the end I run <span class="cmd">/wrap</span> and it scribbles down what I did and what&rsquo;s next. Next time I sit down, <span class="cmd">/unwrap</span> reads it all back and I&rsquo;m instantly up to speed, no &ldquo;wait, where was I?&rdquo; moment.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+
+      <p class="loop-foot rise">
+        My little rule of thumb: <span class="ror">grill the fuzzy plan, then challenge the finished one.</span>
+        And for the long, grindy jobs, I can set the whole loop running on autopilot
+        overnight with a tool called <span class="cmd">ralph-loop</span>. I wake up, it&rsquo;s done.
+      </p>
+    </div>
+  </section>
+
+  <!-- ================= LAYERS ================= -->
+  <section class="band" id="layers">
+    <div class="wrap">
+      <div class="sec-head rise">
+        <span class="sec-no">02</span>
+        <h2>Three layers</h2>
+      </div>
+      <p class="sec-intro rise d1">
+        The whole kit comes in three pieces, stacked on top of each other. One is
+        always there in the background, one I drop in depending on what I&rsquo;m
+        building, and one is just a set of fill-in-the-blank starting documents.
+      </p>
+
+      <div class="strata">
+        <article class="stratum rise d1" data-depth="1">
+          <div>
+            <p class="tag">Layer 01 / always on</p>
+            <h3>Global</h3>
+            <p class="where">claude/skills/ &rarr; symlinked into ~/.claude</p>
+            <span class="deploy">Already installed, machine-wide</span>
+          </div>
+          <div>
+            <p>These are the eight little helpers that follow me onto every project, automatically. The two checkpoints from the loop, my start-and-end-of-day notes, a docs checker, and the design helper that actually built this page. I never set them up. They&rsquo;re just always there.</p>
+          </div>
+        </article>
+
+        <article class="stratum rise d2" data-depth="2">
+          <div>
+            <p class="tag">Layer 02 / per project</p>
+            <h3>Packs</h3>
+            <p class="where">packs/&lt;domain&gt;/</p>
+            <span class="deploy">Hand-copied into a project&rsquo;s .claude/</span>
+          </div>
+          <div>
+            <p>Some tools only make sense for a certain kind of project, so I bundle those into &ldquo;packs&rdquo; and drop the right one in when I start. I&rsquo;ve got three so far: one for <b>games</b>, one for <b>desktop apps</b>, and one for <b>websites</b>. I just grab whichever one fits.</p>
+          </div>
+        </article>
+
+        <article class="stratum rise d3" data-depth="3">
+          <div>
+            <p class="tag">Layer 03 / scaffolding</p>
+            <h3>Templates</h3>
+            <p class="where">templates/</p>
+            <span class="deploy">Copied, then placeholders filled</span>
+          </div>
+          <div>
+            <p>The boring-but-essential documents every new project needs, like &ldquo;here&rsquo;s how this thing is built&rdquo; and &ldquo;here&rsquo;s what it&rsquo;s actually for.&rdquo; I keep blank versions ready so I can copy them in and just fill the gaps.</p>
+          </div>
+        </article>
+      </div>
+
+      <p class="strata-foot rise">
+        And honestly my favourite part: <strong>all of this lives in one single
+        folder</strong>, right next to my real settings. One place for everything, so
+        nothing ever quietly drifts out of sync.
+      </p>
+    </div>
+  </section>
+
+  <!-- ================= CATALOGUE ================= -->
+  <section class="band" id="catalogue">
+    <div class="wrap">
+      <div class="sec-head rise">
+        <span class="sec-no">03</span>
+        <h2>Commands I built for myself</h2>
+      </div>
+      <p class="sec-intro rise d1">
+        Okay, the fun part. These are the little commands I&rsquo;ve made for myself.
+        Think of each one as a helper I can summon by name, like <span class="cmd">/wrap</span>,
+        to do one specific job. The first batch is always on tap; the rest only turn
+        up for the kind of project they belong to. <strong>Tap any command name</strong>
+        to see exactly how it works, with (silly) examples of what it leaves behind.
+      </p>
+
+      <!-- Global -->
+      <div class="cat-group rise d1">
+        <div class="cat-head">
+          <h3>Global skills</h3>
+          <span class="cnt">8 / always on</span>
+          <span class="scope">claude/skills/</span>
+        </div>
+        <ul class="idx">
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#challenge">/challenge</a><span class="when">before I commit to a plan</span></div>
+            <p class="desc">I set <b>four little critics</b> loose on a finished plan all at once (a realist, a devil&rsquo;s advocate, an idea-machine, and a pure troublemaker) to poke holes in it before I commit to anything.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#grill">/grill</a><span class="when">when a plan&rsquo;s still fuzzy</span></div>
+            <p class="desc">It flips things around and interviews <b>me</b>, dragging out the stuff I hadn&rsquo;t thought through and calling my bluff on every &ldquo;oh, I&rsquo;ll just reuse that bit.&rdquo;</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#wrap">/wrap</a><span class="when">end of the day</span></div>
+            <p class="desc">When I&rsquo;m done for the session, it looks back over what we did and writes a quick note: what changed, what&rsquo;s still open, and what&rsquo;s next.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#wrap-quick">/wrap-quick</a><span class="when">when I&rsquo;m in a rush</span></div>
+            <p class="desc">The same thing, but no questions asked. It just saves the note and lets me bolt.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#unwrap">/unwrap</a><span class="when">first thing back</span></div>
+            <p class="desc">The first thing I run when I sit down. It reads me back my last note, so I&rsquo;m not sitting there going &ldquo;right&hellip; what on earth was I doing again?&rdquo;</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#unwrap-pick">/unwrap-pick</a><span class="when">a few things on the go</span></div>
+            <p class="desc">Same idea, for when I&rsquo;ve got a few threads going at once. It lists them out and lets me pick which one to jump back into.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#doc-verify">/doc-verify</a><span class="when">every so often</span></div>
+            <p class="desc">Notes go stale the moment you stop looking at them. This re-checks mine against the actual code and waves a flag the second they stop matching.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#impeccable">impeccable</a><span class="when">making things look nice</span></div>
+            <p class="desc">My design buddy, for making things actually look good: layout, colour, type, all of it. Fun fact, <b>this whole page was built with it.</b></p>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Game pack -->
+      <div class="cat-group rise">
+        <div class="cat-head">
+          <h3>Game pack</h3>
+          <span class="cnt">Godot</span>
+          <span class="scope">packs/game/</span>
+        </div>
+        <ul class="idx">
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#per-asset">/per-asset</a><span class="when">making game art</span></div>
+            <p class="desc">Walks one piece of game art all the way from &ldquo;I need a thing&rdquo; to &ldquo;the thing is in the game,&rdquo; and pulls in a specialist for the arty bits.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#per-station">/per-station</a><span class="when">a whole batch of art</span></div>
+            <p class="desc">The bigger-picture version: it takes a whole batch of art, works out what&rsquo;s actually needed, and runs each piece through one at a time.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#per-story">/per-story</a><span class="when">building a feature</span></div>
+            <p class="desc">Takes one feature from idea to finished-and-saved, with a review and a quick play-test in the actual game at the end.</p>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Desktop-ops pack -->
+      <div class="cat-group rise">
+        <div class="cat-head">
+          <h3>Desktop-ops pack</h3>
+          <span class="cnt">Tauri &middot; Postgres</span>
+          <span class="scope">packs/desktop-ops/</span>
+        </div>
+        <ul class="idx">
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#db-safety">/db-safety</a><span class="when">before I touch the database</span></div>
+            <p class="desc">A little pre-flight checklist before I go anywhere near the database, because that is exactly the kind of thing you really don&rsquo;t want to fat-finger.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#release-cut">/release-cut</a><span class="when">shipping a new version</span></div>
+            <p class="desc">Handles all the fiddly bookkeeping of putting out a new version, so I don&rsquo;t forget a step and embarrass myself in front of everyone.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#route-audit">/route-audit</a><span class="when">after lots of changes</span></div>
+            <p class="desc">Sweeps through the app&rsquo;s plumbing looking for crossed wires and gaps before they turn into real, annoying bugs.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#data-import">/data-import</a><span class="when">loading in new data</span></div>
+            <p class="desc">Runs a fresh batch of data through my tried-and-tested pipeline, so nothing gets mangled on the way in.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#incident-postmortem">/incident-postmortem</a><span class="when">after something breaks</span></div>
+            <p class="desc">When something goes wrong, this writes up what happened and how to make sure it never bites me the same way twice.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#qt-sync">/qt-sync</a><span class="when">two apps must agree</span></div>
+            <p class="desc">A cheat sheet for the bits where my web app and my desktop app have to stay in step with each other.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="cmd cmd-link" href="skills.html#pickup-trim">/pickup-trim</a><span class="when">when notes pile up</span></div>
+            <p class="desc">Tidies up my old notes when they start piling up, and always asks before it bins anything.</p>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Agents -->
+      <div class="cat-group rise">
+        <div class="cat-head">
+          <h3>My specialists</h3>
+          <span class="cnt">3 helpers</span>
+          <span class="scope">they ride along with the packs</span>
+        </div>
+        <ul class="idx">
+          <li>
+            <div class="nm"><a class="agent-link" href="skills.html#game-asset-producer">game-asset-producer</a><span class="when"><span class="agent-flag">game</span> subagent</span></div>
+            <p class="desc">Basically my art department. It hunts down references, points me at the right tools (Aseprite, Blender, and friends), and gets the finished art into the game properly.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="agent-link" href="skills.html#migration-reviewer">migration-reviewer</a><span class="when"><span class="agent-flag">ops</span> subagent</span></div>
+            <p class="desc">A professional pessimist for database changes. It reads a change and lists everything that could blow up, specifically, before I dare run it.</p>
+          </li>
+          <li>
+            <div class="nm"><a class="agent-link" href="skills.html#tauri-release-checker">tauri-release-checker</a><span class="when"><span class="agent-flag">ops</span> subagent</span></div>
+            <p class="desc">Double-checks every little box is ticked before I ship a new version, so a release never goes out half-baked.</p>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Principles -->
+      <div class="principles rise">
+        <div class="p">
+          <span class="n">/ 01</span>
+          <h4>Everything in one place</h4>
+          <p>The instructions and my real setup live in the same folder, so they can never disagree with each other.</p>
+        </div>
+        <div class="p">
+          <span class="n">/ 02</span>
+          <h4>I don&rsquo;t hoard</h4>
+          <p>If I lean on someone else&rsquo;s tool, I point at it instead of copying it in. Keeps things honest and tidy.</p>
+        </div>
+        <div class="p">
+          <span class="n">/ 03</span>
+          <h4>Look, don&rsquo;t touch</h4>
+          <p>When I&rsquo;m poking around a database, it stays read-only unless I really mean it. Saves a lot of mini heart attacks.</p>
+        </div>
+        <div class="p">
+          <span class="n">/ 04</span>
+          <h4>Secrets stay secret</h4>
+          <p>Passwords and keys never go in the shared folder. Only blank placeholders do.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SETUP ================= -->
+  <section class="band" id="setup">
+    <div class="wrap">
+      <div class="sec-head rise">
+        <span class="sec-no">04</span>
+        <h2>The setup</h2>
+      </div>
+      <p class="sec-intro rise d1">
+        Here&rsquo;s the part I think is quietly the coolest, even if it sounds dull.
+        Everything you&rsquo;ve just seen lives in <strong>one tidy folder</strong> I can
+        carry between computers. New laptop? I download it, run one script, and my
+        whole setup rebuilds itself from scratch.
+      </p>
+
+      <div class="setup-grid">
+        <div class="rise d1">
+          <p class="setup-lede">Once the basic tools are installed, getting going is honestly just this: one download, one script.</p>
+          <div class="term" role="img" aria-label="Terminal: git clone of the dotfiles repo into C colon backslash dotfiles-claude, then change directory in, then run the setup-new-machine PowerShell script.">
+            <div class="bar"><i></i><i></i><i></i><span class="ttl">powershell</span><button class="copy-btn" data-copy="git clone https://github.com/FluKanuck/dotfiles-claude.git C:\dotfiles-claude&#10;cd C:\dotfiles-claude&#10;.\scripts\setup-new-machine.ps1">Copy</button></div>
+<pre><span class="c"># grab my setup and let it install itself</span>
+<span class="p">git</span> <span class="k">clone</span> https://github.com/FluKanuck/<b>dotfiles-claude</b>.git C:\dotfiles-claude
+<span class="p">cd</span> C:\dotfiles-claude
+<span class="p">.\scripts\</span><b>setup-new-machine.ps1</b></pre>
+          </div>
+
+          <ol class="steps-flow" style="margin-top: var(--s-6)">
+            <li><span class="fn" aria-hidden="true"></span><p><b>Links</b> all my settings into place, so this one folder stays the single source of truth.</p></li>
+            <li><span class="fn" aria-hidden="true"></span><p><b>Re-installs</b> every plugin and add-on automatically, straight from a list.</p></li>
+            <li><span class="fn" aria-hidden="true"></span><p><b>Tells me</b> the few human bits left over: log back in, drop in my keys, install the odd extra tool.</p></li>
+          </ol>
+        </div>
+
+        <div class="rise d2">
+          <p class="setup-lede">The clever bit: my settings folder is really just a bunch of signposts pointing back at this one. So when I tweak something, the shared copy updates instantly. Nothing&rsquo;s ever out of sync, and I save it like normal.</p>
+
+          <div class="ledger">
+            <div class="cat-head"><h3>What I keep, and what I don&rsquo;t</h3><span class="scope">on purpose</span></div>
+            <div class="ledger-cols">
+              <div class="ledger-col keep">
+                <h4>Comes with me</h4>
+                <ul>
+                  <li>My settings and permissions</li>
+                  <li>All my custom commands</li>
+                  <li>My statusline and quotes</li>
+                  <li>The list of plugins</li>
+                  <li>Notes from each project</li>
+                  <li>The setup guides</li>
+                </ul>
+              </div>
+              <div class="ledger-col drop">
+                <h4>Stays behind</h4>
+                <ul>
+                  <li>Logins <span>(I just sign in again)</span></li>
+                  <li>History and temp files <span>(churn)</span></li>
+                  <li>Background state files</li>
+                  <li>Per-chat handoff notes</li>
+                  <li>Downloaded plugins <span>(re-fetched anyway)</span></li>
+                  <li>Any real passwords or keys</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CLOSER ================= -->
+  <section class="closer wrap">
+    <h2 class="big rise">If any of this is useful to you, <em>just take it.</em></h2>
+    <p class="rise d1">
+      None of this is some grand framework you have to buy into. It&rsquo;s just how one
+      slightly obsessive hobbyist likes to work, written down. Steal the whole loop,
+      nick a single command, or honestly just take the idea of writing your own
+      method down. That would genuinely make my day.
+    </p>
+    <div class="cta-row rise d2">
+      <a class="cta solid" href="https://github.com/FluKanuck/dotfiles-claude" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        Go poke around the repo
+      </a>
+      <a class="cta ghost" href="#loop">Show me the loop again</a>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site relayer">
+  <div class="wrap foot-inner">
+    <div>
+      <p class="by">Jamie <span>/ FluKanuck</span></p>
+      <p class="meta">Figured out while making Hunter Hunted, QuadOps2, and Quadra Tech.</p>
+    </div>
+    <p class="meta">
+      I built this page with the <span class="cmd">impeccable</span> design helper it talks about.<br>
+      <a class="fl" href="https://github.com/FluKanuck/dotfiles-claude" target="_blank" rel="noopener noreferrer">github.com/FluKanuck/dotfiles-claude</a>
+    </p>
+  </div>
+</footer>
+
+<button class="to-top" aria-label="Back to top" title="Back to top">&#8593;</button>
+
+<script>
+  // header hairline + reading progress + back-to-top + scrollspy
+  const head = document.querySelector('header.site');
+  const bar = document.querySelector('.progress > i');
+  const toTop = document.querySelector('.to-top');
+  const navLinks = [...document.querySelectorAll('nav.top a.lnk[href^="#"]')];
+  const sections = navLinks.map(a => document.getElementById(a.getAttribute('href').slice(1))).filter(Boolean);
+  let activeId = null;
+  const onScroll = () => {
+    head.classList.toggle('stuck', window.scrollY > 8);
+    const de = document.documentElement;
+    const max = de.scrollHeight - de.clientHeight;
+    if (bar) bar.style.transform = 'scaleX(' + (max > 0 ? window.scrollY / max : 0) + ')';
+    if (toTop) toTop.classList.toggle('show', window.scrollY > 700);
+    const y = window.scrollY + 140;
+    let cur = sections[0] && sections[0].id;
+    for (const s of sections) { if (s.offsetTop <= y) cur = s.id; }
+    if (cur !== activeId) {
+      activeId = cur;
+      navLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href').slice(1) === cur));
+    }
+  };
+  onScroll();
+  addEventListener('scroll', onScroll, { passive: true });
+
+  // staggered reveal
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const rises = document.querySelectorAll('.rise');
+  if (reduce || !('IntersectionObserver' in window)) {
+    rises.forEach(el => el.classList.add('in'));
+  } else {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach(e => {
+        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' });
+    rises.forEach(el => io.observe(el));
+  }
+
+  // back-to-top click + copy the bootstrap command
+  if (toTop) toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }));
+  const copyBtn = document.querySelector('.copy-btn');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async () => {
+      const original = copyBtn.textContent;
+      try {
+        await navigator.clipboard.writeText(copyBtn.dataset.copy);
+        copyBtn.textContent = 'Copied'; copyBtn.classList.add('done');
+      } catch (e) {
+        copyBtn.textContent = 'Copy failed';
+      }
+      setTimeout(() => { copyBtn.textContent = original; copyBtn.classList.remove('done'); }, 1600);
+    });
+  }
+</script>
+
+</body>
+</html>

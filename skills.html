@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fluks Method: what each command actually does</title>
+<meta name="description" content="Under the hood of every Fluks Method command: how the process runs, what record it leaves behind, and a (silly) example of the finished artifact.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='9' fill='%23e8492a'/></svg>">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Archivo:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --ink:        oklch(0.155 0.012 40);
+    --ink-2:      oklch(0.195 0.014 38);
+    --ink-3:      oklch(0.235 0.016 36);
+    --ink-deep:   oklch(0.128 0.011 40);
+    --line:       oklch(0.33 0.018 40);
+    --line-soft:  oklch(0.255 0.013 40);
+
+    --bone:       oklch(0.935 0.012 78);
+    --bone-dim:   oklch(0.745 0.016 60);
+    --bone-faint: oklch(0.625 0.017 52);
+
+    --signal:        oklch(0.645 0.205 31);
+    --signal-bright: oklch(0.725 0.185 35);
+    --signal-deep:   oklch(0.515 0.165 30);
+    --signal-veil:   oklch(0.645 0.205 31 / 0.14);
+    --signal-line:   oklch(0.645 0.205 31 / 0.40);
+    --ok:            oklch(0.74 0.12 150);
+
+    --font-display: "Bricolage Grotesque", "Archivo", system-ui, sans-serif;
+    --font-body:    "Archivo", system-ui, -apple-system, sans-serif;
+    --font-mono:    "Spline Sans Mono", ui-monospace, "SF Mono", monospace;
+
+    --edge: clamp(20px, 5vw, 88px);
+    --maxw: 1180px;
+    --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px;
+    --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px; --s-9: 96px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; overflow-x: clip; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+  body {
+    margin: 0; background: var(--ink); color: var(--bone);
+    font-family: var(--font-body); font-weight: 400; line-height: 1.65;
+    letter-spacing: 0.01em; -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility; font-kerning: normal; overflow-x: clip;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(900px 600px at 88% -8%, var(--signal-veil), transparent 60%),
+      radial-gradient(700px 500px at -6% 14%, oklch(0.30 0.03 38 / 0.16), transparent 62%);
+  }
+  ::selection { background: var(--signal); color: oklch(0.16 0.01 40); }
+  a { color: inherit; text-decoration: none; }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display); font-weight: 700; line-height: 1.05;
+    letter-spacing: -0.02em; margin: 0; text-wrap: balance; font-optical-sizing: auto;
+  }
+  p { margin: 0; }
+
+  .wrap { max-width: var(--maxw); margin-inline: auto; padding-inline: var(--edge); }
+  .relayer { position: relative; z-index: 1; }
+
+  .kicker {
+    font-family: var(--font-mono); font-size: 0.72rem; font-weight: 500;
+    letter-spacing: 0.22em; text-transform: uppercase; color: var(--signal-bright);
+    display: inline-flex; align-items: center; gap: var(--s-3);
+  }
+  .kicker::before { content: ""; width: 26px; height: 1px; background: var(--signal-line); }
+
+  .cmd {
+    font-family: var(--font-mono); font-weight: 500; font-size: 0.86em;
+    color: var(--signal-bright); background: var(--signal-veil);
+    border: 1px solid var(--signal-line); border-radius: 5px;
+    padding: 0.08em 0.42em; white-space: nowrap; letter-spacing: 0;
+  }
+
+  /* ---- header ---- */
+  header.site {
+    position: sticky; top: 0; z-index: 50; backdrop-filter: blur(12px);
+    background: oklch(0.155 0.012 40 / 0.78); border-bottom: 1px solid var(--line-soft);
+  }
+  .site-inner {
+    max-width: var(--maxw); margin-inline: auto; padding: var(--s-4) var(--edge);
+    display: flex; align-items: center; justify-content: space-between; gap: var(--s-5);
+  }
+  .mark { font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; letter-spacing: -0.02em; display: inline-flex; align-items: baseline; gap: 0.5ch; }
+  .mark b { color: var(--signal); } .mark span { color: var(--bone); }
+  nav.top { display: flex; align-items: center; gap: clamp(var(--s-4), 2.4vw, var(--s-7)); }
+  nav.top a.lnk { font-size: 0.82rem; color: var(--bone-dim); transition: color 0.25s; }
+  nav.top a.lnk:hover, nav.top a.lnk:focus-visible { color: var(--bone); }
+  .back {
+    font-family: var(--font-mono); font-size: 0.78rem; font-weight: 500; color: var(--bone);
+    border: 1px solid var(--line); border-radius: 7px; padding: 0.5em 0.9em;
+    display: inline-flex; align-items: center; gap: 0.6ch; transition: border-color 0.25s, color 0.25s, background 0.25s;
+  }
+  .back:hover, .back:focus-visible { border-color: var(--signal-line); color: var(--signal-bright); background: var(--signal-veil); }
+  @media (max-width: 760px) { nav.top .lnk { display: none; } }
+
+  .skip {
+    position: fixed; left: var(--edge); top: -64px; background: var(--signal);
+    color: oklch(0.16 0.01 40); padding: 0.6em 1em; border-radius: 6px; z-index: 99;
+    font-family: var(--font-mono); font-size: 0.8rem; transition: top 0.2s ease;
+  }
+  .skip:focus { top: 10px; }
+
+  /* ---- intro ---- */
+  .intro { padding: clamp(var(--s-8), 11vh, 132px) 0 var(--s-8); }
+  .intro h1 { font-size: clamp(2.4rem, 6.5vw, 4.6rem); letter-spacing: -0.035em; margin-top: var(--s-5); }
+  .intro h1 em { font-style: normal; color: var(--signal); }
+  .intro .lede { margin-top: var(--s-5); max-width: 60ch; font-size: clamp(1.02rem, 1.8vw, 1.28rem); color: var(--bone-dim); }
+  .intro .lede strong { color: var(--bone); font-weight: 600; }
+  .jump {
+    margin-top: var(--s-7); display: flex; flex-wrap: wrap; gap: var(--s-3);
+    border-top: 1px solid var(--line-soft); padding-top: var(--s-5);
+  }
+  .jump a {
+    font-family: var(--font-mono); font-size: 0.78rem; color: var(--bone-dim);
+    border: 1px solid var(--line); border-radius: 100px; padding: 0.4em 0.9em;
+    transition: border-color 0.25s, color 0.25s, background 0.25s;
+  }
+  .jump a:hover { color: var(--signal-bright); border-color: var(--signal-line); background: var(--signal-veil); }
+
+  /* ---- group ---- */
+  .group { padding: clamp(var(--s-7), 8vh, var(--s-9)) 0 var(--s-6); border-top: 1px solid var(--line-soft); scroll-margin-top: 80px; }
+  .group-head { display: flex; align-items: baseline; gap: var(--s-4); flex-wrap: wrap; margin-bottom: var(--s-4); }
+  .group-head h2 { font-size: clamp(1.7rem, 4vw, 2.6rem); }
+  .group-head .gk { font-family: var(--font-mono); font-size: 0.74rem; letter-spacing: 0.1em; color: var(--signal); }
+  .group-head .gs { margin-left: auto; font-size: 0.84rem; color: var(--bone-faint); }
+  .group-lede { max-width: 64ch; color: var(--bone-dim); margin-bottom: var(--s-5); }
+
+  /* ---- skill ---- */
+  .skill { padding: var(--s-7) 0; border-top: 1px dashed var(--line-soft); scroll-margin-top: 84px; }
+  .skill:first-of-type { border-top: 0; }
+  .skill-head { display: flex; align-items: baseline; gap: var(--s-4); flex-wrap: wrap; margin-bottom: var(--s-5); }
+  .skill-head .cmd { font-size: 1.18rem; padding: 0.18em 0.6em; }
+  .skill-head .tag { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.1rem, 2.2vw, 1.5rem); color: var(--bone); letter-spacing: -0.01em; }
+
+  .skill-grid { display: grid; grid-template-columns: 0.82fr 1.18fr; gap: clamp(var(--s-5), 4vw, var(--s-8)); align-items: start; }
+  @media (max-width: 880px) { .skill-grid { grid-template-columns: 1fr; gap: var(--s-6); } }
+
+  .how h4, .samples h4 {
+    font-family: var(--font-mono); font-size: 0.72rem; font-weight: 500;
+    letter-spacing: 0.14em; text-transform: uppercase; color: var(--signal-bright); margin-bottom: var(--s-4);
+  }
+  .how ol { list-style: none; margin: 0 0 var(--s-5); padding: 0; counter-reset: h; }
+  .how ol li {
+    counter-increment: h; position: relative; padding: var(--s-2) 0 var(--s-2) 2.6ch;
+    color: var(--bone-dim); font-size: 0.95rem; line-height: 1.5;
+  }
+  .how ol li::before {
+    content: counter(h); position: absolute; left: 0; top: var(--s-2);
+    font-family: var(--font-mono); font-weight: 600; font-size: 0.8rem; color: var(--signal);
+  }
+  .writes {
+    font-size: 0.92rem; color: var(--bone-dim); padding-top: var(--s-4);
+    border-top: 1px solid var(--line-soft);
+  }
+  .writes .lbl {
+    display: block; font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.14em;
+    text-transform: uppercase; color: var(--signal); margin-bottom: var(--s-2);
+  }
+  .writes b { color: var(--bone); font-weight: 600; }
+
+  /* ---- record artifact ---- */
+  .samples { display: grid; gap: var(--s-5); }
+  .record {
+    margin: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+    background: var(--ink-deep); box-shadow: 0 24px 50px -38px oklch(0 0 0 / 0.9);
+  }
+  .record-head {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--s-4);
+    padding: var(--s-3) var(--s-4); background: oklch(0.175 0.013 40); border-bottom: 1px solid var(--line-soft);
+  }
+  .rec-type {
+    font-family: var(--font-mono); font-size: 0.7rem; font-weight: 500; letter-spacing: 0.06em;
+    color: var(--signal-bright); display: inline-flex; align-items: center; gap: 0.6ch; flex: none;
+  }
+  .rec-type::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--signal); }
+  .rec-file {
+    font-family: var(--font-mono); font-size: 0.7rem; color: var(--bone-faint);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
+  }
+  .record pre {
+    margin: 0; padding: var(--s-5) var(--s-4); font-family: var(--font-mono);
+    font-size: clamp(0.72rem, 1.5vw, 0.82rem); line-height: 1.7; color: var(--bone-dim);
+    overflow-x: auto; white-space: pre; tab-size: 2;
+  }
+  .record pre .ttl { color: var(--bone); font-weight: 600; }
+  .record pre .hl { color: var(--signal-bright); font-weight: 500; }
+  .record pre .ok { color: var(--ok); }
+  .record pre .dim { color: var(--bone-faint); }
+
+  /* ---- footer ---- */
+  footer.site { border-top: 1px solid var(--line-soft); padding: var(--s-7) 0 var(--s-8); margin-top: var(--s-7); }
+  .foot-inner { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s-5); flex-wrap: wrap; }
+  .foot-inner .by { font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; }
+  .foot-inner .by span { color: var(--signal); }
+  .foot-inner .meta { font-size: 0.82rem; color: var(--bone-faint); line-height: 1.7; }
+  .foot-inner a.fl { color: var(--bone-dim); border-bottom: 1px solid var(--line); transition: color 0.25s, border-color 0.25s; }
+  .foot-inner a.fl:hover { color: var(--signal-bright); border-color: var(--signal-line); }
+
+  :where(a, button):focus-visible { outline: 2px solid var(--signal-bright); outline-offset: 3px; border-radius: 4px; }
+
+  /* reading progress */
+  .progress { position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 60; pointer-events: none; }
+  .progress > i { display: block; height: 100%; background: var(--signal); transform: scaleX(0); transform-origin: 0 50%; }
+
+  /* active nav */
+  nav.top a.lnk.active { color: var(--signal-bright); }
+
+  /* back to top */
+  .to-top {
+    position: fixed; right: clamp(16px, 3vw, 32px); bottom: clamp(16px, 3vw, 32px); z-index: 55;
+    width: 46px; height: 46px; border-radius: 50%; cursor: pointer;
+    background: oklch(0.195 0.014 38 / 0.92); color: var(--bone); border: 1px solid var(--line);
+    backdrop-filter: blur(8px); font-size: 1.15rem; line-height: 1;
+    display: grid; place-items: center; opacity: 0; transform: translateY(12px); pointer-events: none;
+    transition: opacity 0.3s, transform 0.3s, border-color 0.25s, color 0.25s, background 0.25s;
+  }
+  .to-top.show { opacity: 1; transform: none; pointer-events: auto; }
+  .to-top:hover, .to-top:focus-visible { border-color: var(--signal-line); color: var(--signal-bright); background: var(--signal-veil); }
+
+  /* agent kind line */
+  .kind { font-family: var(--font-mono); font-size: 0.74rem; color: var(--bone-faint); margin: calc(-1 * var(--s-3)) 0 var(--s-5); letter-spacing: 0.02em; }
+  @media (prefers-reduced-motion: reduce) { .to-top { transition: none; } }
+
+  .rise { opacity: 0; transform: translateY(18px); transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.16,1,0.3,1); }
+  .rise.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .rise { opacity: 1; transform: none; transition: none; } }
+</style>
+</head>
+<body>
+
+<div class="progress" aria-hidden="true"><i></i></div>
+<a class="skip" href="#global">Skip to the commands</a>
+
+<header class="site" id="top">
+  <div class="site-inner">
+    <a class="mark" href="index.html#top" aria-label="Fluks Method, home"><b>&#9679;</b><span>Fluks Method</span></a>
+    <nav class="top" aria-label="Sections">
+      <a class="lnk" href="#global">Global</a>
+      <a class="lnk" href="#game">Game</a>
+      <a class="lnk" href="#ops">Desktop&#8209;ops</a>
+      <a class="lnk" href="#agents">Specialists</a>
+      <a class="back" href="index.html#catalogue">&#8592; Back to the overview</a>
+    </nav>
+  </div>
+</header>
+
+<main class="relayer">
+
+  <!-- ================= INTRO ================= -->
+  <section class="intro wrap">
+    <p class="kicker rise">Under the hood</p>
+    <h1 class="rise">What each command <em>actually does</em></h1>
+    <p class="lede rise">
+      You clicked a command, so you clearly want the gory details. Brilliant. For
+      every one of my little helpers, here&rsquo;s <strong>how it runs</strong> and the
+      <strong>actual record it leaves behind</strong> when it&rsquo;s finished. The
+      examples are real-shaped but completely made up, and yes, I had far too much
+      fun with them.
+    </p>
+    <nav class="jump rise" aria-label="Jump to a group">
+      <a href="#global">The always-on eight</a>
+      <a href="#game">Game pack</a>
+      <a href="#ops">Desktop-ops pack</a>
+      <a href="#agents">The specialists</a>
+    </nav>
+  </section>
+
+  <!-- ================= GLOBAL ================= -->
+  <section class="group wrap" id="global">
+    <div class="group-head rise">
+      <span class="gk">/ always on</span>
+      <h2>The always-on eight</h2>
+      <span class="gs">every project, automatically</span>
+    </div>
+    <p class="group-lede rise">These follow me everywhere. They&rsquo;re the ones that keep me honest, keep my notes straight, and stop me doing something I&rsquo;ll regret.</p>
+
+    <!-- challenge -->
+    <article class="skill" id="challenge">
+      <div class="skill-head"><span class="cmd">/challenge</span><span class="tag">the four-critic gauntlet</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>I hand it a finished plan I&rsquo;m a bit too proud of.</li>
+            <li>It quietly spins up four critics at once: a Pragmatist, a Devil&rsquo;s Advocate, an Alternatives-hunter, and a pure Adversary.</li>
+            <li>Each one attacks the plan from its own angle, all in parallel.</li>
+            <li>It gathers every complaint into one punch list and a clear verdict: ship, rework, or run away.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a <b>Challenge Report</b>. And when it settles a real argument, I keep the decision as an <b>ADR</b> so future-me remembers why.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Challenge report</span><span class="rec-file">reports/challenge-panic-button.md</span></figcaption>
+<pre><span class="ttl">CHALLENGE: "Add a PANIC button that emails the whole company"</span>
+Verdict: <span class="hl">REWORK</span>
+
+Pragmatist:   A button that emails 200 people is a button a cat
+              will eventually sit on. Add a confirm step.
+Devil's Adv:  "Everyone" includes Steve in Legal. Steve does not
+              want this. Are you certain about Steve?
+Alternatives: A status page nobody has to press beats a button
+              everybody can.
+Adversary:    I pressed it 47 times in 3 seconds. Your inbox is
+              now a crime scene.
+
+Punch list:
+  1. Add a 5-second "are you really sure" hold.
+  2. Rate-limit to one panic per hour.
+  3. Honestly? Maybe just a status page.</pre>
+          </figure>
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">ADR</span><span class="rec-file">docs/adr/014-panic-button.md</span></figcaption>
+<pre><span class="ttl">ADR-014: The Panic Button Stays Behind Glass</span>
+Status:   <span class="ok">Accepted</span>
+Context:  Someone (me) wanted a one-click "email everyone".
+Decision: One click is too many. It now needs a hold plus a
+          confirm, and only pages on-call. Not Steve.
+Result:   Fewer 3am company-wide emails. Steve stays calm.</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- grill -->
+    <article class="skill" id="grill">
+      <div class="skill-head"><span class="cmd">/grill</span><span class="tag">the polite interrogation</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>I show up with a vague idea and too much confidence.</li>
+            <li>It interviews me, one pointed question at a time.</li>
+            <li>Every fuzzy word (&ldquo;the syncing thing&rdquo;, &ldquo;make it snappy&rdquo;) gets pinned to something I can actually build.</li>
+            <li>It calls my bluff on every &ldquo;I&rsquo;ll just reuse the old X&rdquo; until I prove X exists.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a short <b>Terms &amp; Assumptions memo</b>: the pinned definitions, plus the claims I couldn&rsquo;t back up.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Terms memo</span><span class="rec-file">notes/grill-enemy-ai.md</span></figcaption>
+<pre><span class="ttl">GRILL: "the thingy that does the stuff for the enemies"</span>
+
+Pinned definitions:
+  "thingy"  -> a Godot behaviour-tree node
+  "stuff"   -> deciding: chase, search, or give up
+  "snappy"  -> reacts within 200ms (measured, not "feels nice")
+
+Bluffs caught:
+  <span class="hl">x</span> "I'll just reuse the patrol code"
+        there is no patrol code. you imagined it.
+  <span class="hl">x</span> "the old sonar handles this"
+        sonar is PASSIVE. it hears. it does not chase.
+
+Still unknown:
+  - what does an enemy do when it loses you?
+    (you said, and I quote, "dunno, vibes")</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- wrap -->
+    <article class="skill" id="wrap">
+      <div class="skill-head"><span class="cmd">/wrap</span><span class="tag">the end-of-day diary</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>At the end of a session, it looks back over what we actually did.</li>
+            <li>It writes a dated entry: the topic, what changed, what&rsquo;s still open, and the todos for next time.</li>
+            <li>It files it in that project&rsquo;s log, newest at the bottom.</li>
+            <li>When the file gets long, it folds the oldest entries into one-liners so it stays readable.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a <b>session-log entry</b> in <span class="cmd">session-logs/&lt;project&gt;.md</span>.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Session log entry</span><span class="rec-file">session-logs/hunter-hunted.md</span></figcaption>
+<pre><span class="ttl">## 2026-06-05 : Hunter Hunted</span>
+Topic: making the sonar ping actually feel scary.
+
+Did:
+  - Tuned the ping interval. 1.2s is tense, 0.4s is a migraine.
+  - Fixed the "investigate" state ignoring last-known position.
+  - Lost 90 minutes to one un-centred UI label. It won, briefly.
+
+Open threads:
+  - Ping sound is still too cheerful. Needs more "oh no".
+
+Pick up next:
+  <span class="dim">[ ]</span> Give the enemy a proper "give up and go home" timer.
+  <span class="dim">[ ]</span> Replace the placeholder ping (currently a duck).</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- wrap-quick -->
+    <article class="skill" id="wrap-quick">
+      <div class="skill-head"><span class="cmd">/wrap-quick</span><span class="tag">the same, but I&rsquo;m late</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>Exactly like <span class="cmd">/wrap</span>, but dinner is getting cold.</li>
+            <li>It skips the review chat entirely.</li>
+            <li>It dashes off a terse entry, tags it <span class="cmd">[autopicked]</span>, and lets me leave.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a quick, tagged <b>session-log entry</b>. Same shape, less polish.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Session log entry</span><span class="rec-file">session-logs/quadops2.md</span></figcaption>
+<pre><span class="ttl">## 2026-06-05 (23:58) : QuadOps2  <span class="dim">[autopicked]</span></span>
+Topic: import bug. brain off.
+Did:   found why 10k rows became 10k "Test Test".
+       it was me. fixed it.
+Pick up next:
+  <span class="dim">[ ]</span> re-run the import. sober.</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- unwrap -->
+    <article class="skill" id="unwrap">
+      <div class="skill-head"><span class="cmd">/unwrap</span><span class="tag">the warm-up briefing</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>First thing when I sit back down.</li>
+            <li>It opens the project&rsquo;s log and reads my latest entry.</li>
+            <li>It runs <span class="cmd">git log</span> so I can see what past-me committed.</li>
+            <li>It hands me the pickup todos as ready-to-go next steps. It changes nothing.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> nothing, it&rsquo;s <b>read-only</b>. But here&rsquo;s the briefing it reads back to me.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Briefing (not saved)</span><span class="rec-file">stdout</span></figcaption>
+<pre><span class="ttl">WELCOME BACK. Here's where you left Hunter Hunted:</span>
+  last touched: yesterday, 23:11
+  last topic:   making the sonar ping actually feel scary
+
+  recent commits:
+    <span class="hl">a1b9c2</span>  fix: enemy now remembers where it last saw you
+    <span class="hl">7f3e10</span>  feat: tense 1.2s ping interval
+
+  you said you'd pick up:
+    <span class="dim">[ ]</span> the enemy "give up and go home" timer
+    <span class="dim">[ ]</span> replace the duck ping sound
+
+Shall we start with the duck?</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- unwrap-pick -->
+    <article class="skill" id="unwrap-pick">
+      <div class="skill-head"><span class="cmd">/unwrap-pick</span><span class="tag">which mess first?</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>Like <span class="cmd">/unwrap</span>, but I&rsquo;ve got two or three things half-built.</li>
+            <li>It lists the recent entries with a one-line gloss each.</li>
+            <li>I pick which thread to resume.</li>
+            <li>Then it unwraps that one normally. Still read-only.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> nothing. It just offers a <b>menu</b> and waits for me to choose my own adventure.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Menu (not saved)</span><span class="rec-file">stdout</span></figcaption>
+<pre><span class="ttl">You've got a few threads going. Which one?</span>
+  <span class="hl">[1]</span> Hunter Hunted : the "give up" enemy timer    <span class="dim">(yesterday)</span>
+  <span class="hl">[2]</span> Hunter Hunted : the cursed inventory refactor <span class="dim">(3 days ago)</span>
+  <span class="hl">[3]</span> QuadOps2 : the import that made 10k Test Tests <span class="dim">(last week)</span>
+
+  &gt; _
+
+  (gentle advice: not [2]. never [2].)</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- doc-verify -->
+    <article class="skill" id="doc-verify">
+      <div class="skill-head"><span class="cmd">/doc-verify</span><span class="tag">the lie detector for docs</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>I keep a list of &ldquo;trustworthy&rdquo; docs, each pinned to the commit it was last checked against.</li>
+            <li>It re-reads each one and compares it to the code as it is <em>right now</em>.</li>
+            <li>Anything that&rsquo;s quietly drifted gets stamped <span class="cmd">STALE</span>.</li>
+            <li>I fix the doc (or the pin) before the little lie becomes a big one.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a <b>verification report</b>, and a fresh &ldquo;Verified@&rdquo; stamp on each doc that still holds up.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Verify report</span><span class="rec-file">docs/TODO.md</span></figcaption>
+<pre><span class="ttl">DOC-VERIFY : Hunter Hunted /docs</span>
+  <span class="ok">ok</span>   sonar.md        VERIFIED   @ a1b9c2 (today)
+  <span class="ok">ok</span>   save-format.md  VERIFIED   @ a1b9c2 (today)
+  <span class="hl">x</span>    enemies.md      <span class="hl">STALE</span>
+         doc says:  "the game has 3 enemy types"
+         code says: 47.
+         (you got a bit carried away. now update the doc.)</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- impeccable -->
+    <article class="skill" id="impeccable">
+      <div class="skill-head"><span class="cmd">impeccable</span><span class="tag">the design conscience</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>I point it at a screen, a page, or a sad-looking button.</li>
+            <li>It reads the project&rsquo;s brand first, so it doesn&rsquo;t make everything look identical.</li>
+            <li>It critiques and scores: layout, hierarchy, colour, type, motion, accessibility.</li>
+            <li>It fixes things in a real browser until they&rsquo;d survive a proper design review.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a <b>scored critique</b> (and, for bigger jobs, a set of reusable design tokens). Fun fact: it built both of these pages.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Critique</span><span class="rec-file">critiques/submit-button.md</span></figcaption>
+<pre><span class="ttl">IMPECCABLE : the "Submit" button</span>
+  Hierarchy ...... <span class="hl">4/10</span>  it's beige. on a beige card.
+                         I lost it twice.
+  Contrast ....... <span class="hl">3/10</span>  the label is technically there.
+                         legally.
+  Delight ........ <span class="hl">1/10</span>  the charm of a tax form.
+
+Fixes applied:
+  - gave it one confident colour and a real hover
+  - made it look pressable by a human, not just a script
+
+  Re-score: <span class="ok">8/10</span>. it's a button now. well done, button.</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <!-- ================= GAME ================= -->
+  <section class="group wrap" id="game">
+    <div class="group-head rise">
+      <span class="gk">/ game pack</span>
+      <h2>Game pack</h2>
+      <span class="gs">Godot projects only</span>
+    </div>
+    <p class="group-lede rise">These ride along when I&rsquo;m making Hunter Hunted. They turn &ldquo;I need a thing&rdquo; into &ldquo;the thing is in the game and not on fire&rdquo;.</p>
+
+    <!-- per-asset -->
+    <article class="skill" id="per-asset">
+      <div class="skill-head"><span class="cmd">/per-asset</span><span class="tag">one piece of art, start to finish</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>It picks the next high-impact piece of art that&rsquo;s missing.</li>
+            <li>Walks it through: brief, find reference, choose the tool, make it, import into Godot, smoke-test it in-engine.</li>
+            <li>It pulls in my art-department helper for the actual crafting.</li>
+            <li>It only marks it done once the thing is really in the game and behaving.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a short <b>asset brief</b> and a &ldquo;done&rdquo; row in the asset list.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Asset brief</span><span class="rec-file">art/briefs/barrel_suspicious_01.md</span></figcaption>
+<pre><span class="ttl">ASSET: barrel_suspicious_01</span>
+What:   a barrel that looks like it's definitely hiding something.
+Refs:   3 metal drums, 1 nervous-looking crate.
+Tool:   Blender (low-poly), Krita for the scuffs.
+Import: 0.9m tall, collision = cylinder, NOT the whole mesh
+        (learned that one the hard way).
+
+Smoke test:
+  <span class="ok">ok</span>  player can hide behind it
+  <span class="ok">ok</span>  it does not float
+  <span class="ok">ok</span>  it looks appropriately guilty
+
+Status: <span class="ok">DONE</span></pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- per-station -->
+    <article class="skill" id="per-station">
+      <div class="skill-head"><span class="cmd">/per-station</span><span class="tag">a whole themed batch</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>The bigger loop that sits above <span class="cmd">/per-asset</span>.</li>
+            <li>It picks the next &ldquo;station&rdquo; (a themed batch) from the sprint board.</li>
+            <li>It captures a <em>feel target</em>: how this batch should actually feel to play.</li>
+            <li>It runs each art row through <span class="cmd">/per-asset</span>, then only closes once the full roster exists <em>and</em> hits the feel target.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a <b>station plan</b> and a <b>close report</b>.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Close report</span><span class="rec-file">_sprint/stations/engine-room.md</span></figcaption>
+<pre><span class="ttl">STATION CLOSE: "The Engine Room"</span>
+Feel target: "claustrophobic, too many pipes, something drips."
+
+Roster:
+  <span class="ok">ok</span>  6 pipe variants
+  <span class="ok">ok</span>  steam particle
+  <span class="ok">ok</span>  that one ominous drip sound
+
+Feel check:
+  <span class="ok">ok</span>  playtester said "I hate it here" (this is a win)
+
+Verdict: <span class="ok">CLOSED</span>. the room is correctly horrible.</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- per-story -->
+    <article class="skill" id="per-story">
+      <div class="skill-head"><span class="cmd">/per-story</span><span class="tag">one feature, all the way</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>The loop for building one feature (a &ldquo;story&rdquo;) end to end.</li>
+            <li>Brief it, write the code, pass the linter gate, get an adversarial review, commit and push.</li>
+            <li>Then a smoke-test in the actual engine before it counts as done.</li>
+            <li>It picks up the next story from sprint state by itself.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a <b>story spec</b> and a completion summary.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Story spec</span><span class="rec-file">_sprint/stories/HH-112.md</span></figcaption>
+<pre><span class="ttl">STORY HH-112: "Enemy gives up and goes home"</span>
+
+As an enemy who has lost the player,
+I want to search for a bit, then sigh and return to patrol,
+so the player gets that sweet "phew" moment.
+
+Acceptance:
+  <span class="dim">[ ]</span> searches the last-known spot for 8 seconds
+  <span class="dim">[ ]</span> visibly shrugs (yes, really)
+  <span class="dim">[ ]</span> walks back to patrol, not through a wall
+
+Done when: it works in-engine and the shrug is legible.</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <!-- ================= OPS ================= -->
+  <section class="group wrap" id="ops">
+    <div class="group-head rise">
+      <span class="gk">/ desktop-ops pack</span>
+      <h2>Desktop-ops pack</h2>
+      <span class="gs">Tauri &amp; Postgres projects</span>
+    </div>
+    <p class="group-lede rise">The careful ones. These live where the real data and real releases are, so they&rsquo;re mostly about not breaking things in front of people.</p>
+
+    <!-- db-safety -->
+    <article class="skill" id="db-safety">
+      <div class="skill-head"><span class="cmd">/db-safety</span><span class="tag">the pre-flight checklist</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>The moment I&rsquo;m about to change the database, this jumps in first.</li>
+            <li>It runs a pre-flight checklist: backups, blast radius, is this prod, is there a rollback.</li>
+            <li>Nothing destructive happens until every box is ticked.</li>
+            <li>It auto-triggers before a migration, so I can&rsquo;t &ldquo;forget&rdquo;.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a completed <b>pre-flight checklist</b>: a little paper trail of &ldquo;yes, I checked&rdquo;.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Pre-flight checklist</span><span class="rec-file">terminal</span></figcaption>
+<pre><span class="ttl">DB-SAFETY, before: TRUNCATE users;</span>
+  <span class="hl">!</span>  Is this the DEV database? ....... <span class="hl">NO. THIS IS PROD.</span>
+  ----------------------------------------------------
+  <span class="hl">x</span>  aborted.
+
+  you were one Enter key away from deleting every customer.
+  suggested instead: a WHERE clause, like a person who
+  would like to keep their job.</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- release-cut -->
+    <article class="skill" id="release-cut">
+      <div class="skill-head"><span class="cmd">/release-cut</span><span class="tag">ship it, correctly</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>I say &ldquo;ship it&rdquo;.</li>
+            <li>It bumps the version in lockstep across all three manifests, so they never disagree.</li>
+            <li>It runs the release-checker, commits, and tags.</li>
+            <li>It hands me the exact push commands. No guessing at midnight.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a <b>version-bump summary</b> and the <b>release notes</b>.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Release notes</span><span class="rec-file">CHANGELOG.md</span></figcaption>
+<pre><span class="ttl">RELEASE: QuadOps2 v0.4.2  "Now With 30% Fewer Ducks"</span>
+Bumped:  package.json <span class="ok">ok</span>  Cargo.toml <span class="ok">ok</span>  tauri.conf.json <span class="ok">ok</span>
+         (all three agree. for once.)
+Checks:  <span class="ok">ok</span> updater signature  <span class="ok">ok</span> workflow  <span class="ok">ok</span> no debug console
+
+Notes:
+  - Imports no longer rename everyone to "Test Test".
+  - Fixed a crash when the database said "no".
+  - Removed the duck. You know the one.
+
+Push:  git push && git push --tags</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- route-audit -->
+    <article class="skill" id="route-audit">
+      <div class="skill-head"><span class="cmd">/route-audit</span><span class="tag">find the crossed wires</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>I run it after adding a pile of new endpoints.</li>
+            <li>It sweeps every server route looking for trouble.</li>
+            <li>It flags collisions, missing auth, missing validation, and orphans nobody calls.</li>
+            <li>I get a tidy list of &ldquo;fix these before they bite&rdquo;.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> an <b>audit report</b>, sorted by how soon each thing will ruin my week.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Audit report</span><span class="rec-file">reports/route-audit.md</span></figcaption>
+<pre><span class="ttl">ROUTE AUDIT: QuadOps2 api</span>
+  <span class="hl">!</span> collision  GET /api/cats        defined twice. they're fighting.
+  <span class="hl">!</span> no-auth    DELETE /api/accounts/:id   no lock on the door. yikes.
+  <span class="hl">!</span> no-checks  POST /api/import     accepts anything. including a poem.
+  <span class="dim">.</span> orphan     GET /api/legacy/old  uncalled since 2024. RIP.
+
+Fix 1 and 2 today. 3 this week. 4 can stay, it's vibes now.</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- data-import -->
+    <article class="skill" id="data-import">
+      <div class="skill-head"><span class="cmd">/data-import</span><span class="tag">data in, unmangled</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>I point it at a new pile of data.</li>
+            <li>It runs my proven pipeline: stage the CSV, de-duplicate accounts, build a manifest, run the importer.</li>
+            <li>It verifies the result before declaring victory.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> an <b>import manifest</b>: what went in, what got merged, what got rejected.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Import manifest</span><span class="rec-file">imports/2026-q2/manifest.json</span></figcaption>
+<pre><span class="ttl">IMPORT MANIFEST: customers_2026_q2.csv</span>
+  Rows read:          10,000
+  Staged:             10,000
+  Duplicates merged:   9,998   <span class="dim">(all named "Test Test". again.)</span>
+  Actually imported:       2
+  Rejected:                0
+
+  note: please ask Sales to stop testing in the live export.
+        please. i am begging.</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- incident-postmortem -->
+    <article class="skill" id="incident-postmortem">
+      <div class="skill-head"><span class="cmd">/incident-postmortem</span><span class="tag">learn, then never again</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>After something has broken and been put out, I run this before I forget.</li>
+            <li>It walks the timeline: what happened, the root cause, the fix.</li>
+            <li>It proposes concrete spec additions so the same class of failure can&rsquo;t sneak back.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a <b>postmortem document</b>, blameless and structured (the blame is reserved for the cache key).</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Postmortem</span><span class="rec-file">docs/postmortems/friday-doom.md</span></figcaption>
+<pre><span class="ttl">POSTMORTEM: "The Great Friday Deploy of Doom"</span>
+What happened: shipped at 4:58pm Friday. the app showed
+               every single user Steve's shopping cart.
+Root cause:    one cache key forgot to include the user id.
+               so, briefly, everyone was Steve.
+Fix:           put the user id back in the key. apologise to Steve.
+
+Prevention:
+  - No Friday-evening deploys. the rule exists now. in writing.
+    look, it's right here.
+  - Add a test that two users are, in fact, two users.</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- qt-sync -->
+    <article class="skill" id="qt-sync">
+      <div class="skill-head"><span class="cmd">/qt-sync</span><span class="tag">keep the twins in step</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>I use this when work on one app affects the other.</li>
+            <li>It&rsquo;s a living cheat-sheet of everything the web app and desktop app must agree on: data shapes, schemas, ports, shared assets.</li>
+            <li>It tells me what I&rsquo;ll break on the other side <em>before</em> I break it.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a <b>sync reference</b>: the shared contract, in one table.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Sync reference</span><span class="rec-file">docs/qt-sync.md</span></figcaption>
+<pre><span class="ttl">QT-SYNC: web and desktop</span>
+  Customer shape  must match   change one, change both
+  Auth secret     same value   mismatch = everyone logged out, loudly
+  Port 5174       web dev only  don't let desktop steal it
+  shared logo.svg one file      if it's ugly, it's ugly in stereo
+
+  last time I ignored this: 4 hours, two apps, one smug bug.</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- pickup-trim -->
+    <article class="skill" id="pickup-trim">
+      <div class="skill-head"><span class="cmd">/pickup-trim</span><span class="tag">tidy the memory drawer</span></div>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>My memory notes pile up over time, full of &ldquo;(superseded by the newer thing)&rdquo;.</li>
+            <li>It reads through them and proposes which to keep and which to bin.</li>
+            <li>Nothing gets deleted until I say yes.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a <b>keep/delete proposal</b>, waiting on my one-key approval.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Trim proposal</span><span class="rec-file">memory/MEMORY.md</span></figcaption>
+<pre><span class="ttl">PICKUP-TRIM: QuadOps2 memory</span>
+  <span class="ok">KEEP</span>  postgres is read-only by default   <span class="dim">(load-bearing)</span>
+  <span class="ok">KEEP</span>  users table reseeded 2026-04-22    <span class="dim">(handy history)</span>
+  <span class="hl">BIN </span>  "remember to fix the import bug"   <span class="dim">(fixed. twice.)</span>
+  <span class="hl">BIN </span>  "TODO: ask about the duck"         <span class="dim">(duck removed)</span>
+  <span class="hl">BIN </span>  "temporary note do not keep"       <span class="dim">(here 3 months)</span>
+
+  Delete 3? [y/N]</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <!-- ================= AGENTS ================= -->
+  <section class="group wrap" id="agents">
+    <div class="group-head rise">
+      <span class="gk">/ specialists</span>
+      <h2>The specialists</h2>
+      <span class="gs">subagents the packs call in</span>
+    </div>
+    <p class="group-lede rise">These aren&rsquo;t commands I type. They&rsquo;re experts the other commands quietly summon when a job wants a steadier hand. Each one shows up, does its one thing brilliantly, and hands back a verdict.</p>
+
+    <!-- game-asset-producer -->
+    <article class="skill" id="game-asset-producer">
+      <div class="skill-head"><span class="cmd">game-asset-producer</span><span class="tag">my art department</span></div>
+      <p class="kind">Subagent &middot; summoned by the game pack &middot; runs on the big model, because taste matters</p>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li>A skill like <span class="cmd">/per-asset</span> calls it in the moment a new piece of art is needed.</li>
+            <li>It hunts down reference and digs through free and paid asset libraries.</li>
+            <li>It recommends the right tool for the job (Aseprite, Blender, Krita, Audacity).</li>
+            <li>It works out the fiddly Godot import settings so the thing behaves in-engine.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> an <b>asset recommendation</b>: where to get it, what to make it with, and how to import it without tears.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Asset recommendation</span><span class="rec-file">art/recs/hull-creak.md</span></figcaption>
+<pre><span class="ttl">ASSET REC: "ambient creaking hull" sound</span>
+Mood:   old, tired, slightly threatening. a ship sighing.
+Sources:
+  - freesound.org : 3 candidates (CC0), links saved
+  - or record it  : bend a sheet of metal near a mic. yes, really.
+Tool:   Audacity. low-pass at 800Hz, a little reverb.
+Import: loop = on, but trim the click at the loop point
+        (there is always a click at the loop point).
+Note:   do NOT make it cute. we tried. it was cute.
+        it was wrong.</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- migration-reviewer -->
+    <article class="skill" id="migration-reviewer">
+      <div class="skill-head"><span class="cmd">migration-reviewer</span><span class="tag">the professional pessimist</span></div>
+      <p class="kind">Subagent &middot; summoned before any database migration &middot; assumes the worst, on purpose</p>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li><span class="cmd">/db-safety</span> or <span class="cmd">/release-cut</span> calls it in before a new SQL migration is applied.</li>
+            <li>It reads the migration diff like it&rsquo;s personally offended by it.</li>
+            <li>It checks for the classic production-killers: missing transactions, locks on hot tables, unsafe NOT NULL adds, no rollback.</li>
+            <li>It hands back a concrete punch list, not vague advice.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a <b>migration review</b>: a specific, slightly judgmental punch list.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Migration review</span><span class="rec-file">reports/migration-0042.md</span></figcaption>
+<pre><span class="ttl">MIGRATION REVIEW: 0042_email_not_null.sql</span>
+Verdict: <span class="hl">BLOCK</span>
+  <span class="hl">!</span> ALTER COLUMN email SET NOT NULL
+       1.4M rows. this locks the whole table. mid-checkout.
+  <span class="hl">!</span> no rollback. if it goes wrong, it goes wrong forever.
+  <span class="hl">!</span> no transaction wrapper. half-applied = haunted db.
+
+Punch list:
+  1. backfill the emails first, in batches.
+  2. add the constraint NOT VALID, then VALIDATE separately.
+  3. wrap it. always wrap it.</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+
+    <!-- tauri-release-checker -->
+    <article class="skill" id="tauri-release-checker">
+      <div class="skill-head"><span class="cmd">tauri-release-checker</span><span class="tag">the last line of defence</span></div>
+      <p class="kind">Subagent &middot; summoned by <span class="cmd">/release-cut</span> &middot; the &ldquo;wait, did we forget&rdquo; check</p>
+      <div class="skill-grid">
+        <div class="how">
+          <h4>How it runs</h4>
+          <ol>
+            <li><span class="cmd">/release-cut</span> calls it in right before a release tag goes out.</li>
+            <li>It checks the version matches across all three manifests.</li>
+            <li>It confirms the signed installer artifacts will actually be produced.</li>
+            <li>It verifies the release workflow and auto-updater config are wired up correctly.</li>
+          </ol>
+          <p class="writes"><span class="lbl">Leaves behind</span> a <b>release-readiness checklist</b>, and a firm HOLD if anything&rsquo;s off.</p>
+        </div>
+        <div class="samples">
+          <figure class="record">
+            <figcaption class="record-head"><span class="rec-type">Release check</span><span class="rec-file">reports/release-0.4.2.md</span></figcaption>
+<pre><span class="ttl">RELEASE CHECK: QuadOps2 v0.4.2</span>
+  <span class="ok">ok</span>  version matches in all three manifests
+  <span class="ok">ok</span>  .msi.sig will be produced (updater won't break)
+  <span class="ok">ok</span>  GitHub release workflow exists and is enabled
+  <span class="hl">!</span>   auto-updater endpoint still points at STAGING
+        -> fix this, or everyone updates to nothing. classic.
+
+  Status: <span class="hl">HOLD</span> until that endpoint is fixed.</pre>
+          </figure>
+        </div>
+      </div>
+    </article>
+  </section>
+
+</main>
+
+<footer class="site relayer">
+  <div class="wrap foot-inner">
+    <div>
+      <p class="by">Jamie <span>/ FluKanuck</span></p>
+      <p class="meta">All examples fictional. Steve is fine. The duck is gone.</p>
+    </div>
+    <p class="meta">
+      <a class="fl" href="index.html#top">&#8592; Back to the Fluks Method overview</a>
+    </p>
+  </div>
+</footer>
+
+<button class="to-top" aria-label="Back to top" title="Back to top">&#8593;</button>
+
+<script>
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const rises = document.querySelectorAll('.rise');
+  if (reduce || !('IntersectionObserver' in window)) {
+    rises.forEach(el => el.classList.add('in'));
+  } else {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+    rises.forEach(el => io.observe(el));
+  }
+
+  // reading progress + back-to-top + scrollspy
+  const bar = document.querySelector('.progress > i');
+  const toTop = document.querySelector('.to-top');
+  const navLinks = [...document.querySelectorAll('nav.top a.lnk[href^="#"]')];
+  const sections = navLinks.map(a => document.getElementById(a.getAttribute('href').slice(1))).filter(Boolean);
+  let activeId = null;
+  const onScroll = () => {
+    const de = document.documentElement;
+    const max = de.scrollHeight - de.clientHeight;
+    if (bar) bar.style.transform = 'scaleX(' + (max > 0 ? window.scrollY / max : 0) + ')';
+    if (toTop) toTop.classList.toggle('show', window.scrollY > 700);
+    const y = window.scrollY + 140;
+    let cur = sections[0] && sections[0].id;
+    for (const s of sections) { if (s.offsetTop <= y) cur = s.id; }
+    if (cur !== activeId) {
+      activeId = cur;
+      navLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href').slice(1) === cur));
+    }
+  };
+  onScroll();
+  addEventListener('scroll', onScroll, { passive: true });
+  if (toTop) toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }));
+</script>
+
+</body>
+</html>
